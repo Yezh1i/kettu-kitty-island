@@ -1,0 +1,17 @@
+# macOS system files
+.DS_Store
+._*
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Locally built macOS sender app (rebuilt per-machine via build_sender.py)
+Kettu 通知转发.app/
+
+# Personal workspace notes and internal review docs (kept locally only)
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+docs/

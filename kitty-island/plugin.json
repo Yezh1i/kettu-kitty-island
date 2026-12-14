@@ -1,0 +1,67 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "kitty-island",
+  "displayName": "Kitty 刘海岛通知",
+  "version": "1.1.0",
+  "description": "把选中的 Kettu 通知、额度明细、远程待审批与活动停滞提醒送到本机 Kitty Tools。需安装配套转发器。仅本机处理，无网络和审批权限。",
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "api": 1,
+      "title": {"zh-CN": "Kitty 刘海岛通知", "en": "Kitty Island Notifications"},
+      "description": {
+        "zh-CN": "勾选要转发的通知，支持额度明细、远程主机待审批与活动长时间未变化提醒。点击刘海岛返回 Kettu，需要本机配套转发器。",
+        "en": "Select notifications for Kitty Tools, with quota details, remote host approvals, and stall alerts. Click the island to return to Kettu. Requires the local helper."
+      },
+      "script": "./sh.kettu/notify.js",
+      "permissions": ["sessions.content"],
+      "channels": [{
+        "id": "island",
+        "title": {"zh-CN": "发送至 Kitty 刘海岛", "en": "Send to Kitty Island"},
+        "description": {"zh-CN": "选择提醒类型。Kettu 原有通知保持不变。", "en": "Select reminder types. Kettu notifications stay enabled."}
+      }],
+      "settings": [
+        {
+          "key": "preview",
+          "type": "boolean",
+          "title": "显示详情预览 / Show detail previews",
+          "description": "显示会话名、完成摘要、额度进度、远程主机名和活动摘要；共享屏幕前建议关闭。",
+          "default": true
+        },
+        {
+          "key": "sound",
+          "type": "boolean",
+          "title": "播放 Kitty 提示音 / Play Kitty sound",
+          "description": "使用 Kitty 设置中选定的提示音提醒。",
+          "default": true
+        },
+        {
+          "key": "remoteWaiting",
+          "type": "boolean",
+          "title": "远程主机待审批提醒 / Remote host approvals",
+          "description": "监控已配对远程主机的待审批与登录请求（需同时勾选「需要确认」通知类型）。",
+          "default": true
+        },
+        {
+          "key": "stuckMinutes",
+          "type": "select",
+          "title": "活动长时间未变化提醒 / Activity stall alert",
+          "description": "基于会话快照检测活动长时间无变化时发出提醒；连续同类命令可能合并计时，可随时关闭。",
+          "default": "5",
+          "options": [
+            {"value": "0", "title": "关闭 / Off"},
+            {"value": "3", "title": "3 分钟 / 3 min"},
+            {"value": "5", "title": "5 分钟 / 5 min"},
+            {"value": "10", "title": "10 分钟 / 10 min"},
+            {"value": "15", "title": "15 分钟 / 15 min"}
+          ]
+        }
+      ],
+      "actions": [{
+        "id": "test",
+        "title": {"zh-CN": "测试 Kitty 刘海岛通知", "en": "Test Kitty Island"},
+        "description": {"zh-CN": "向本机转发器发送测试，不读取会话。", "en": "Send a test without reading a conversation."}
+      }]
+    }
+  }
+}
