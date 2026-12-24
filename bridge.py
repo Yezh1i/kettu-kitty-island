@@ -33,6 +33,10 @@ NOTICES = {
     "remote_waiting": ("等你确认", "请回到 Kettu 查看远程授权或问题", "warning", 12),
     "remote_signin": ("需要登录", "请回到 Kettu 完成远程账号登录", "warning", 12),
     "stuck": ("活动长时间未变化", "建议回到 Kettu 检查当前进度", "warning", 12),
+    "progress": ("任务进度", "计划有更新", "info", 4),
+    "agentsWaiting": ("等待子智能体", "后台任务仍在运行", "info", 4),
+    "agentsDone": ("子智能体已结束", "点击返回 Kettu 查看结果", "info", 4),
+    "modelWait": ("等待模型响应", "已等待至少 1 分钟", "warning", 8),
 }
 TERMINAL_REASONS = frozenset({
     "end_turn", "failed", "limit", "max_tokens", "max_turn_requests", "refusal",

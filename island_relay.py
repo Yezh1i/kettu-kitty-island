@@ -23,6 +23,8 @@ KEY = "islandQueueV1"
 SCHEMA_VERSION = 2
 KINDS = {"permission": "waiting", "turnEnded": "end_turn", "error": "failed",
          "routines": "routine", "planLimits": "quota", "test": "test"}
+ACTIVITY_SETTINGS = {"progress": "planProgress", "agentsWaiting": "backgroundAgents",
+                     "agentsDone": "backgroundAgents", "modelWait": "modelWait"}
 TTL = 90_000
 SLEEP_GAP_MS = 150_000
 REMOTE_PAUSED_TTL = 86_400_000
@@ -204,20 +206,66 @@ def stuck_minutes(plugin):
     return 0
 
 
-def decode(row, now, since, kinds, prefs):
+def _enabled(plugin, key):
+    setting = _setting_def(plugin, key)
+    return bool(setting) and (plugin.get("values") or {}).get(key, setting.get("default")) is True
+
+
+def _overview(now):
+    try:
+        doc, _ = _snapshot_data()
+    except (OSError, ValueError, RecursionError):
+        return ""
+    updated = doc.get("updatedAt")
+    summary = doc.get("summary")
+    if (type(updated) is not int or not 0 <= now - updated <= 15_000
+            or not isinstance(summary, dict)):
+        return ""
+    counts = [summary.get(key) for key in ("running", "waiting", "unread")]
+    if any(type(n) is not int or not 0 <= n <= 99999 for n in counts) or not any(counts):
+        return ""
+    if not _snapshot_belongs_to_proc(kettu_process(), updated, now):
+        return ""
+    return f"{counts[0]} 运行中 · {counts[1]} 待处理 · {counts[2]} 未读"
+
+
+def _completion_body(row, plugin, body, now):
+    details = []
+    duration = row.get("durationMs")
+    if (_enabled(plugin, "completionDuration") and type(duration) is int
+            and 0 < duration <= 7 * 86_400_000):
+        minutes, seconds = divmod(max(1, duration // 1000), 60)
+        details.append(f"耗时 {minutes}分{seconds}秒" if minutes else f"耗时 {seconds}秒")
+    if _enabled(plugin, "sessionOverview") and "title" in row:
+        details.append(_overview(now))
+    return " · ".join(filter(None, [*details, body]))
+
+
+def decode(row, now, since, plugin):
     if not isinstance(row, dict):
         return
+    kinds = plugin.get("channelKinds", {}).get("island", [])
+    prefs = plugin.get("values") or {}
     key, at, kind = (row.get(k) for k in ("id", "at", "kind"))
     if (not isinstance(key, str) or not re.fullmatch("[a-f0-9]{32}", key)
             or type(at) is not int or not now - TTL < at <= now
-            or not isinstance(kind, str) or kind not in KINDS or type(row.get("sound")) is not bool):
+            or not isinstance(kind, str) or type(row.get("sound")) is not bool):
         return
-    if kind != "test" and (not since or at < since or kind not in kinds):
+    activity = kind in ACTIVITY_SETTINGS
+    channel = "turnEnded" if activity else kind
+    if channel not in KINDS or (kind != "test" and (not since or at < since or channel not in kinds)):
         return
     if any(not isinstance(v, str) or len(v) > 128 or re.search(r"[\ud800-\udfff]", v)
            for v in (row.get("title", ""), row.get("body", ""))):
         return
     name = body = ""
+    if activity:
+        if (prefs.get("preview", True) is not True or not _enabled(plugin, ACTIVITY_SETTINGS[kind])
+                or now - at > 15_000):
+            return
+        name = bridge.preview(row.get("title"), 22)
+        body = bridge.preview(row.get("body"), 56)
+        return key, bridge.Notice(kind, name, body), False
     if kind == "test":
         name, body = "Kitty 刘海岛", "插件转发测试，点击返回 Kettu"
     elif prefs.get("preview") is not False:
@@ -230,6 +278,8 @@ def decode(row, now, since, kinds, prefs):
             name = bridge.preview(title, 22)
             if kind in ("turnEnded", "routines"):
                 body = bridge.preview(row.get("body"), 56)
+            if kind == "turnEnded":
+                body = _completion_body(row, plugin, body, now)
     return key, bridge.Notice(KINDS[kind], name, body), row["sound"] and prefs.get("sound") is not False
 
 
@@ -1029,9 +1079,7 @@ def _drain_plugin_queue(folder, state, deliver, deadline, failures, failed_now, 
             current, plugin = plugin_info()
             if current != folder:
                 raise ValueError("changed plugin")
-            kinds = plugin.get("channelKinds", {}).get("island", [])
-            prefs = plugin.get("values", {})
-            item = decode(row, millis(), state["since"], kinds, prefs)
+            item = decode(row, millis(), state["since"], plugin)
             if not item or item[0] in seen or failures.get(item[0], {}).get("count", 0) >= 3:
                 continue
             key, notice, sound = item

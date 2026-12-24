@@ -2,19 +2,20 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "kitty-island",
   "displayName": "Kitty 刘海岛通知",
-  "version": "1.1.0",
-  "description": "把选中的 Kettu 通知、额度明细、远程待审批与活动停滞提醒送到本机 Kitty Tools。需安装配套转发器。仅本机处理，无网络和审批权限。",
+  "version": "1.2.0",
+  "description": "把选中的 Kettu 通知、任务进度和会话概况送到本机 Kitty Tools。需安装配套转发器。仅本机处理，无网络和审批权限。",
   "extensions": {
     "sh.kettu": {
       "format": 1,
       "api": 1,
       "title": {"zh-CN": "Kitty 刘海岛通知", "en": "Kitty Island Notifications"},
       "description": {
-        "zh-CN": "勾选要转发的通知，支持额度明细、远程主机待审批与活动长时间未变化提醒。点击刘海岛返回 Kettu，需要本机配套转发器。",
-        "en": "Select notifications for Kitty Tools, with quota details, remote host approvals, and stall alerts. Click the island to return to Kettu. Requires the local helper."
+        "zh-CN": "勾选「本轮对话已完成」并开启详情预览，即可接收静音进度提醒和完成详情。点击刘海岛返回 Kettu。需本机配套转发器。",
+        "en": "Select turn completion notifications and enable previews for silent progress alerts and completion details. Click the island to return to Kettu. Requires the local helper."
       },
       "script": "./sh.kettu/notify.js",
-      "permissions": ["sessions.content"],
+      "permissions": ["sessions.content", "sessions.summary"],
+      "events": ["session.activityChanged"],
       "channels": [{
         "id": "island",
         "title": {"zh-CN": "发送至 Kitty 刘海岛", "en": "Send to Kitty Island"},
@@ -25,7 +26,42 @@
           "key": "preview",
           "type": "boolean",
           "title": "显示详情预览 / Show detail previews",
-          "description": "显示会话名、完成摘要、额度进度、远程主机名和活动摘要；共享屏幕前建议关闭。",
+          "description": {"zh-CN": "显示会话名、摘要、额度和主机名。关闭后隐藏详情并停用以下五项。", "en": "Show session names, summaries, quotas and host names. Turn off to hide details and disable the next five options."},
+          "default": true
+        },
+        {
+          "key": "planProgress",
+          "type": "boolean",
+          "title": {"zh-CN": "计划进度", "en": "Plan progress"},
+          "description": {"zh-CN": "计划推进时静音显示已完成步数和总步数。", "en": "Silently show the completed and total steps as the plan advances."},
+          "default": true
+        },
+        {
+          "key": "backgroundAgents",
+          "type": "boolean",
+          "title": {"zh-CN": "后台子智能体", "en": "Background subagents"},
+          "description": {"zh-CN": "主会话等待子智能体或子智能体全部结束时静音提醒。", "en": "Silently indicate when a session waits for subagents and when none remain."},
+          "default": true
+        },
+        {
+          "key": "modelWait",
+          "type": "boolean",
+          "title": {"zh-CN": "等待模型响应", "en": "Waiting for the model"},
+          "description": {"zh-CN": "持续等待模型 60 秒后静音提醒，每轮最多一次。", "en": "After 60 seconds of continuous waiting, alert silently once per turn."},
+          "default": true
+        },
+        {
+          "key": "completionDuration",
+          "type": "boolean",
+          "title": {"zh-CN": "本轮耗时", "en": "Turn duration"},
+          "description": {"zh-CN": "能唯一匹配近期完成的会话时，在完成通知中显示耗时。", "en": "Show the duration when a completion matches a single recent session."},
+          "default": true
+        },
+        {
+          "key": "sessionOverview",
+          "type": "boolean",
+          "title": {"zh-CN": "会话概况", "en": "Session overview"},
+          "description": {"zh-CN": "在完成通知中附上本机正在运行、待处理和未读的会话数。", "en": "Include local running, waiting and unread session counts in completion notifications."},
           "default": true
         },
         {

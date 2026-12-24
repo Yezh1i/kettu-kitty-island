@@ -4,7 +4,7 @@
 
 - **零常驻进程**：由 macOS `launchd` 按需监听文件变化唤醒，发送完即退出，空闲时零磁盘写入、无常驻 Python 进程。
 - **全本地隐私保护**：不联网、不读取历史对话记录、不代为审批，自带敏感凭证 / 邮箱 / URL 脱敏与额度白名单过滤。
-- **开箱即用的 7 类提醒**：需要确认（权限/问答/计划）、本轮完成、出错、定时任务、套餐额度明细、已配对远程主机待审批/登录提醒、活动长时间未变化提醒。
+- **会话提醒**：确认请求、本轮完成、出错、定时任务、套餐额度、远程主机待审批或登录、活动停滞，以及计划进度、子智能体和模型等待。完成时可附耗时和多会话概览。
 
 ---
 
@@ -37,7 +37,7 @@ flowchart LR
 | 项目 | 要求 |
 | --- | --- |
 | 操作系统 | macOS（支持 Apple Silicon 与 Intel） |
-| Kettu | 已安装至 `/Applications/Kettu.app`（已在 `0.1.70+` 验证） |
+| Kettu | 安装至 `/Applications/Kettu.app`，v1.2 的活动事件按 Kettu 0.1.101 接口适配 |
 | Kitty Tools | 已安装正式版（Bundle ID：`com.yy.kitty-tools.native`，已在 `0.11.0+` 验证；[下载 Kitty Tools](https://github.com/YyAdnBug/kitty-tools)） |
 | 系统工具 | macOS 自带 `/usr/bin/python3` + Xcode Command Line Tools（`xcrun swiftc` 与 `codesign`，用于本机编译发送程序） |
 
@@ -87,7 +87,7 @@ fi
 /usr/bin/python3 -B -m unittest -b -v
 ```
 
-确认签名校验通过且离线单测全部 `OK`（34 项）。
+确认签名校验通过且离线单测全部 `OK`，并运行 `node test_island.js` 验证插件。
 
 ### Step 4：在 Kettu 中安装本地插件并勾选通知类型（AI 协助 + 用户确认）
 
@@ -163,6 +163,18 @@ cd ~/kettu-kitty-island
 
 ## 日常使用与插件设置
 
+从 1.1 升级时，先更新同目录的转发器和插件文件，在 Kettu 插件页点「重新加载」并确认新增的会话概览权限。现有 v2 启动项可直接使用。勾选「本轮对话已完成」并开启「显示详情预览」后，以下五项可分别开关。
+
+| 功能 | 刘海岛提示 |
+|---|---|
+| 计划进度 | 静音显示完成步数和脱敏后的当前步骤名，每个会话每轮最多每 10 秒提醒一次 |
+| 后台子智能体 | 进入等待时显示数量，观察到数量归零时提示结束，结果以会话为准 |
+| 等待模型 | 连续等待 60 秒后再次核对当前轮次和状态，仍在等待才静音提醒 |
+| 完成耗时 | 15 秒内的完成记录与标题唯一匹配时附加耗时。重名、列表达到 200 项、查询超过 350 毫秒或数据缺失时省略 |
+| 多会话概览 | 完成通知内显示近期快照中的运行、待处理和未读数。快照超过 15 秒或三项均为零时省略 |
+
+验证时可在一个有多步计划的普通会话中启动子智能体，让另一个会话继续运行。观察静音进度和子智能体提示，完成时核对摘要、耗时、会话数和提示音。关闭详情预览后复测，应只收到通用完成提示。模型长时间等待可用 Node 模拟时钟验证。
+
 在 **Kettu → 市场 → 已安装 → Kitty 刘海岛通知** 中随时可调：
 
 - **显示详情预览**：显示会话名、完成摘要、额度进度、远程主机名和活动摘要；**共享屏幕前建议关闭**。
@@ -214,7 +226,7 @@ git pull
 
 ## 隐私与安全设计
 
-- **最小权限原则**：插件仅申请 `sessions.content` 以在本地生成通知标题与脱敏预览，**无网络权限、无命令执行权限、无审批权限**。
+- **本地权限**：`sessions.content` 用于标题、摘要和步骤名，`sessions.summary` 用于会话进度、后台状态与耗时。插件无网络、执行命令或审批权限。
 - **敏感信息过滤**：
   - 授权确认与报错不转发正文；
   - 额度明细采用严格整段白名单正则提取，自动剥离邮箱与账号标签；
@@ -252,6 +264,8 @@ git pull
 ---
 
 ## English Quick Start
+
+For v1.2 on Kettu 0.1.101, update the files in place and reload the plugin. Approve `sessions.summary` for session activity and elapsed time. The existing `sessions.content` permission supplies previews. Keep the v2 LaunchAgent and enable turn completion and detail previews. Five switches control silent plan updates, subagent waits and exits, a model wait rechecked after 60 seconds, elapsed time for a unique recent title match, and running, waiting and unread counts from a fresh local snapshot. Missing details are omitted. Run `node test_island.js` and `/usr/bin/python3 -B -m unittest -b -v` for offline checks.
 
 > **AI-assisted install**: Give your AI agent the repo URL `https://github.com/Yezh1i/kettu-kitty-island` and ask it to follow the **Agent Installation Runbook** above.
 
