@@ -26,7 +26,8 @@ class LiveTests(unittest.TestCase):
             self.assertNotIn("progress", self.items(progress=n)[(self.sid, None)])
         item = self.items(body="https://example.org")[(self.sid, None)]
         self.assertNotIn("example", item["body"])
-        self.assertIn("bundleId", item)
+        self.assertNotIn("bundleId", item)
+        self.assertEqual(item["openUrl"], "kettukittyisland://session/" + self.sid)
         self.assertEqual(item["progress"], .5)
 
     def test_next_turn(self):
@@ -69,7 +70,8 @@ class LiveTests(unittest.TestCase):
             self.plugin["values"].update(planProgress=False, sessionLinks=False)
             item = rows()[(self.sid, None)]
             self.assertNotIn("progress", item)
-            self.assertIn("bundleId", item)
+            self.assertEqual(item["bundleId"], bridge.KETTU)
+            self.assertNotIn("openUrl", item)
             for key in ["preview", "liveActivities"]:
                 self.plugin["values"] = {key:False}
                 self.assertFalse(rows())
@@ -83,13 +85,16 @@ class LiveTests(unittest.TestCase):
         def params():
             _, notice, sound = relay.decode(row, 100000, 1, self.plugin)
             return parse_qs(urlsplit(bridge.notice_url(notice, sound)).query)
+        self.assertNotIn("bundleId", params())
         self.assertEqual(params()["openUrl"], ["kettukittyisland://session/"+self.sid])
         self.assertIn("3 个文件 · Model", params()["body"][0])
         supported.return_value = False
         self.assertIn("bundleId", params())
+        self.assertNotIn("openUrl", params())
         supported.return_value = True
         self.plugin["values"]["preview"] = False
         self.assertIn("bundleId", params())
+        self.assertNotIn("openUrl", params())
         self.assertNotIn("Model", params()["body"][0])
 
     def test_stream_ambiguous(self):

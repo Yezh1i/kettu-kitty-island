@@ -52,9 +52,7 @@ def activities(rows, now, since, progress, links):
         start = row.get("startedAt")
         if start is not None and (type(start) is not int or not 0 < start <= at):
             continue
-        params["bundleId"] = bridge.KETTU
-        if links:
-            params["openUrl"] = "kettukittyisland://session/" + sid
+        params.update(bridge.jump_target(sid if links else ""))
         result[(sid, start)] = params
     return result
 

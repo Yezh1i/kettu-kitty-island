@@ -153,6 +153,13 @@ def make_notice(event, session, private):
     return Notice(event, title, summary)
 
 
+def jump_target(session_id):
+    # Kitty 为每个目标各显示一个按钮。
+    if session_id:
+        return {"openUrl": "kettukittyisland://session/" + session_id}
+    return {"bundleId": KETTU}
+
+
 def notice_url(notice, sound=True):
     label, body, level, duration = NOTICES[notice.event]
     # 由 Kitty 播放用户选定的提示音，点击默认切回 Kettu。
@@ -162,9 +169,7 @@ def notice_url(notice, sound=True):
         title = (notice.name or "Kettu") + " · " + label
     params = dict(title=_clip(title, 72),
                   body=_clip(notice.summary or body, 200), level=level,
-                  duration=duration, bundleId=KETTU)
-    if notice.session_id:
-        params["openUrl"] = "kettukittyisland://session/" + notice.session_id
+                  duration=duration, **jump_target(notice.session_id))
     if sound:
         params["sound"] = 1
     return "kittytools://notify?" + urlencode(params, quote_via=quote)
