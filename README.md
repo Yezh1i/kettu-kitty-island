@@ -163,6 +163,8 @@ cd ~/kettu-kitty-island
 
 ## 日常使用与插件设置
 
+会话跳转按钮显示「打开 Kettu」。转发器的文件名仍为 `Kettu 通知转发.app`。
+
 升级到 2.0 时按下方「更新版本」操作，在 Kettu 重新加载并确认运行程序、代传审批答复两项权限。保留现有 v2 启动项和原有通知选择。
 
 勾选「本轮对话已完成」并开启「显示详情预览」。实时活动最多显示三个主会话，优先等待确认的会话。开启计划进度后，有有效计划才显示进度条。开启模型和文件统计后，唯一匹配的完成通知可显示模型与改动文件数。每条通知只显示一个跳转按钮。开启会话回跳后点击活动或唯一匹配的完成通知可打开该会话，其他通知返回 Kettu。旧发送器或旧 Kitty 继续使用普通通知。活动记录含本机会话 ID 和短预览，超过 75 秒未续期即失效。
@@ -269,6 +271,8 @@ git pull --ff-only
 ---
 
 ## English Quick Start
+
+The session shortcut reads “Open Kettu”. The sender is stored as `Kettu 通知转发.app`.
 
 Version 2.0 targets Kettu 0.1.112 and Kitty Tools 0.12.1 Beta. Upgrade the existing sender with `/usr/bin/python3 -IB build_sender.py --upgrade`, keep the backup for `--rollback DIR`, then reload the plugin. Keep the v2 LaunchAgent. Allow session previews and summaries, plus `process.run` for the fixed local Kitty helper and `requests.answer` for explicit choices only. No network access is requested.
 

@@ -40,6 +40,11 @@ def _compile(bundle):
     (contents / "MacOS").mkdir(parents=True)
     (contents / "Resources").mkdir()
     (contents / "Info.plist").write_bytes(plistlib.dumps(METADATA))
+    # Kitty 核对基础名称与文件名一致后，才读取本地化的跳转按钮名称。
+    for language in ("zh-Hans", "en"):
+        folder = contents / "Resources" / (language + ".lproj")
+        folder.mkdir()
+        (folder / "InfoPlist.strings").write_bytes(plistlib.dumps({"CFBundleDisplayName": "Kettu"}))
     shutil.copyfile(source / "Resources/icon.icns", contents / "Resources/icon.icns")
     subprocess.run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "6",
                     "-target", f"{os.uname().machine}-apple-macosx15.0",

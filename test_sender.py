@@ -192,6 +192,13 @@ class BuildTests(unittest.TestCase):
         builder.build()
         self.original = self.target.stat().st_ino
 
+    def test_localized_jump_name(self):
+        info = plistlib.loads(self.info.read_bytes())
+        self.assertEqual(info["CFBundleDisplayName"], self.target.stem)
+        for language in ("zh-Hans", "en"):
+            strings = self.target / "Contents/Resources" / (language + ".lproj") / "InfoPlist.strings"
+            self.assertEqual(plistlib.loads(strings.read_bytes())["CFBundleDisplayName"], "Kettu")
+
     def test_upgrade_and_rollback(self):
         previous = plistlib.loads(self.info.read_bytes())
         previous.pop("CFBundleURLTypes")
