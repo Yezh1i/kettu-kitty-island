@@ -5,11 +5,12 @@ const vm = require("node:vm")
 const root = __dirname + "/kitty-island/"
 const manifest = JSON.parse(readFileSync(root + "plugin.json"))
 const config = manifest.extensions["sh.kettu"]
-assert.equal(manifest.version, "1.2.0")
-assert.deepEqual(config.permissions, ["sessions.content", "sessions.summary"])
-assert.deepEqual(config.events, ["session.activityChanged"])
+assert.equal(manifest.version, "2.0.0")
+assert.deepEqual(config.permissions, ["sessions.content", "sessions.summary", "process.run", "requests.answer"])
+assert.deepEqual(config.events, ["session.activityChanged", "session.turnEnded"])
 assert.equal(config.channels[0].id, "island")
-const additions = ["planProgress", "backgroundAgents", "modelWait", "completionDuration", "sessionOverview"]
+const additions = ["liveActivities", "sessionLinks", "fileStats", "showModel", "approvalButtons",
+  "planProgress", "backgroundAgents", "modelWait", "completionDuration", "sessionOverview"]
 assert.deepEqual(config.settings.map(s => s.key), ["preview", ...additions, "sound", "remoteWaiting", "stuckMinutes"])
 for (const s of config.settings.filter(s => additions.includes(s.key))) {
   assert.equal(s.type, "boolean")
@@ -18,6 +19,8 @@ for (const s of config.settings.filter(s => additions.includes(s.key))) {
 }
 const events = {}
 const prefs = Object.fromEntries(config.settings.map(s => [s.key, s.default]))
+let live = [], forbiddenCalls = 0
+const byId = new Map()
 let queue = null, seq = 0, now = Date.now(), nextTimer = 0
 let sessions = [], current, lists = 0, gets = 0
 const timers = new Map()
@@ -35,6 +38,10 @@ async function advance(ms) {
 const kettu = {
   on(name, fn) { events[name] = fn },
   async call(name, key, data) {
+    if (name === "process.run" || name === "requests.answer") {
+      forbiddenCalls++
+      throw new Error("real permission calls forbidden")
+    }
     if (name === "random.bytes") return (++seq).toString(16).padStart(key * 2, "0")
     if (name === "settings.get") return prefs[key]
     if (name === "sessions.list") {
@@ -47,9 +54,17 @@ const kettu = {
     }
     if (name === "sessions.get") {
       gets++
+      if (byId.has(key)) return byId.get(key)
       if (!current) throw new Error("session unavailable")
       assert.equal(key, current.id)
       return current
+    }
+    if (key === "islandLiveV2") {
+      if (name === "storage.get") return live
+      assert.equal(name, "storage.set")
+      assert.ok(Array.isArray(data) && data.length <= 3)
+      live = JSON.parse(JSON.stringify(data))
+      return
     }
     assert.equal(key, "islandQueueV1")
     if (name === "storage.get") return queue
@@ -126,6 +141,8 @@ async function main() {
   prefs.preview = prefs.sound = true
   await testActivity(send)
   await testDuration(send)
+  await testLive(send)
+  assert.equal(forbiddenCalls, 0)
   console.log(JSON.stringify({islandQueueV1: sample}))
 }
 async function testActivity(send) {
@@ -254,22 +271,40 @@ async function testActivity(send) {
 }
 
 async function testDuration(send) {
-  const lastTurn = {outcome: "end_turn", endedAt: now - 100, durationMs: 12001}
-  const match = {origin: "user", id: "a", title: "项目", state: "ready", turnStartedAt: null, lastTurn}
+  const lastTurn = {outcome: "end_turn", endedAt: now - 100, durationMs: 12001, changedFiles: 3}
+  const match = {origin: "user", id: sid(1), title: "项目", model: "gpt-6.3-astra", state: "ready",
+    turnStartedAt: null, lastTurn}
   sessions = [match]
   const before = lists
   prefs.completionDuration = false
   await send("turnEnded", "项目")
   assert.equal(queue.at(-1).durationMs, undefined)
+  assert.equal(queue.at(-1).sessionId, match.id)
+  assert.equal(queue.at(-1).changedFiles, 3)
+  assert.equal(queue.at(-1).model, match.model)
   prefs.completionDuration = true
   prefs.preview = false
   await send("turnEnded", "项目")
   assert.equal(queue.at(-1).durationMs, undefined)
   prefs.preview = true
   await send("routines", "项目")
-  assert.equal(lists, before)
+  assert.equal(lists, before + 1)
+  assert.equal(queue.at(-1).sessionId, undefined)
+  prefs.sessionLinks = prefs.fileStats = prefs.showModel = false
+  await send("turnEnded", "项目")
+  assert.equal(queue.at(-1).durationMs, 12001)
+  for (const field of ["sessionId", "changedFiles", "model"]) assert.equal(queue.at(-1)[field], undefined)
+  prefs.sessionLinks = prefs.fileStats = prefs.showModel = true
   await send("turnEnded", "项目 · 已完成")
   assert.equal(queue.at(-1).durationMs, 12001)
+  assert.equal(queue.at(-1).sessionId, match.id)
+  sessions = [{...match, model: "sk-123456789", id: "bad", lastTurn: {...lastTurn, changedFiles: -1}}]
+  await send("turnEnded", "项目")
+  for (const field of ["sessionId", "changedFiles", "model"]) assert.equal(queue.at(-1)[field], undefined)
+  sessions = [{...match, lastTurn: {...lastTurn, durationMs: null, changedFiles: 0}}]
+  await send("turnEnded", "项目")
+  assert.equal(queue.at(-1).changedFiles, 0)
+  assert.equal(queue.at(-1).durationMs, undefined)
   sessions = "pending"
   const slow = send("turnEnded", "项目", "保留摘要")
   const approval = send("permission", "审批")
@@ -289,7 +324,102 @@ async function testDuration(send) {
     assert.equal(queue.at(-1).kind, "turnEnded")
     assert.equal(queue.at(-1).body, "摘要")
     assert.equal(queue.at(-1).durationMs, undefined)
+    if (!rows || rows.length !== 1 || rows[0].lastTurn?.durationMs === 12001) {
+      for (const field of ["sessionId", "changedFiles", "model"]) assert.equal(queue.at(-1)[field], undefined)
+    }
   }
+}
+
+function sid(n) {
+  return "01234567-89ab-4cde-8123-" + String(n).padStart(12, "0")
+}
+
+async function testLive(send) {
+  await advance(91000)
+  current = null
+  const emit = session => events["session.activityChanged"]({session})
+  const finish = (session, outcome, endedAt = now) => events["session.turnEnded"]({
+    session: {...session, state: "ready", turnStartedAt: null, lastTurn: {endedAt, outcome}}, outcome
+  })
+  const toggle = (key, value) => {
+    prefs[key] = value
+    return events["settings.changed"]({key, value})
+  }
+  const first = {id: sid(1), origin: "user", title: "项目 alice@example.org", state: "running",
+    turnStartedAt: now - 1000, doing: "edit", model: "gpt-6.3-astra", background: {subagents: 2},
+    plan: {done: 1, total: 4, step: "联调 https://private.example"}, activity: {title: "私密命令"}}
+  await emit({...first, origin: "subagent"})
+  await emit({...first, parentId: sid(2)})
+  assert.deepEqual(live, [])
+  await emit(first)
+  assert.equal(queue.at(-1).sessionId, first.id)
+  assert.equal(live[0].progress, 0.25)
+  assert.equal(live[0].title, "项目")
+  assert.match(live[0].body, /编辑.*1\/4.*联调.*gpt-6.3-astra.*2 个子智能体/)
+  assert.doesNotMatch(JSON.stringify(live), /example|私密命令/)
+  const endedAt = now
+  await finish(first, "end_turn")
+  assert.deepEqual(live, [])
+  assert.equal(queue.filter(r => r.kind === "turnEnded").length, 0)
+  await emit(first)
+  assert.deepEqual(live, [])
+  await advance(1)
+  const second = {...first, turnStartedAt: now, lastTurn: {endedAt, outcome: "end_turn"}}
+  await emit(second)
+  await emit({...second, doing: "search", plan: {...first.plan, done: 2}})
+  assert.equal(live[0].progress, 0.5)
+  assert.match(live[0].body, /搜索/)
+  await emit({...second, state: "awaiting_permission"})
+  await finish(first, "cancelled", endedAt)
+  await emit(first)
+  assert.equal(live[0].startedAt, second.turnStartedAt)
+  assert.match(live[0].body, /等待授权/)
+  for (const n of [2, 3, 4]) await emit({...second, id: sid(n), plan: null})
+  assert.deepEqual(live.map(r => r.sessionId), [sid(1), sid(4), sid(3)])
+  await finish({...second, id: sid(4)}, "error")
+  assert.deepEqual(live.map(r => r.sessionId), [sid(1), sid(3), sid(2)])
+  for (const n of [2, 3]) await finish({...second, id: sid(n)}, "interrupted")
+  await toggle("planProgress", false)
+  assert.equal(live[0].progress, undefined)
+  assert.doesNotMatch(live[0].body, /联调|步/)
+  await toggle("showModel", false)
+  byId.set(second.id, {...second, doing: "writing"})
+  await advance(30000)
+  assert.equal(live[0].at, now)
+  assert.match(live[0].body, /撰写/)
+  assert.doesNotMatch(live[0].body, /gpt|联调|步/)
+  let release
+  byId.set(second.id, new Promise(resolve => { release = resolve }))
+  const checking = advance(30000)
+  await new Promise(resolve => setImmediate(resolve))
+  await finish(second, "cancelled")
+  await emit({...second, turnStartedAt: now + 1})
+  release(second)
+  await checking
+  assert.deepEqual(live, [])
+  await advance(1)
+  const third = {...second, turnStartedAt: now, title: "password=hidden", model: "sk-123456789",
+    plan: {...first.plan, step: "token=hidden"}}
+  await toggle("showModel", true)
+  await toggle("planProgress", true)
+  await emit(third)
+  assert.equal(live.length, 1)
+  assert.doesNotMatch(JSON.stringify(live), /hidden|123456789/)
+  byId.set(third.id, {...third, state: "failed"})
+  await advance(30000)
+  assert.deepEqual(live, [])
+  await emit(third)
+  await toggle("liveActivities", false)
+  assert.deepEqual(live, [])
+  await toggle("liveActivities", true)
+  await emit(third)
+  await send("permission", "标题")
+  await toggle("preview", false)
+  assert.deepEqual(live, [])
+  assert.ok(queue.every(r => !r.sessionId && !r.title && !r.body))
+  await advance(91000)
+  assert.equal(timers.size, 0)
+  byId.clear()
 }
 
 main().catch(err => { console.error(err); process.exitCode = 1 })

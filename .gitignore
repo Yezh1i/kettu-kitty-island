@@ -15,3 +15,6 @@ AGENTS.md
 CLAUDE.md
 GEMINI.md
 docs/
+
+# Local sender rollback bundles
+/.sender-*/

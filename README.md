@@ -2,8 +2,8 @@
 
 将本机 **Kettu** 的会话提醒实时推送到 **Kitty Tools** 屏幕顶部刘海岛（macOS）。点击刘海岛可直接切回 Kettu 查看会话、回答问题或审批操作。
 
-- **零常驻进程**：由 macOS `launchd` 按需监听文件变化唤醒，发送完即退出，空闲时零磁盘写入、无常驻 Python 进程。
-- **全本地隐私保护**：不联网、不读取历史对话记录、不代为审批，自带敏感凭证 / 邮箱 / URL 脱敏与额度白名单过滤。
+- **按需运行**：由 macOS `launchd` 按需监听文件变化唤醒，活动期间共用一个发送器，活动结束后退出，无需打开终端。
+- **全本地隐私保护**：不联网、不读取历史对话记录、仅按你的按钮选择回传审批，自带敏感凭证 / 邮箱 / URL 脱敏与额度白名单过滤。
 - **会话提醒**：确认请求、本轮完成、出错、定时任务、套餐额度、远程主机待审批或登录、活动停滞，以及计划进度、子智能体和模型等待。完成时可附耗时和多会话概览。
 
 ---
@@ -25,7 +25,7 @@ Kettu 的插件脚本运行在隔离的 QuickJS 沙箱内，无法直接向 macO
 ```mermaid
 flowchart LR
     A["Kettu 插件<br/>kitty-island/"] -- "脱敏后写入本地 storage.json 队列" --> B["本机按需转发器<br/>island_relay.py + Kettu 通知转发.app<br/>(macOS launchd 按需唤醒)"]
-    B -- "kittytools://notify<br/>(--stdin 传递，不暴露命令行)" --> C["Kitty Tools 刘海岛<br/>点击直接切回 Kettu"]
+    B -- "notify / activity<br/>通过标准输入传递" --> C["Kitty Tools 刘海岛<br/>点击直接切回 Kettu"]
 ```
 
 > **重要**：不能只从 GitHub URL 单独安装 `kitty-island` 插件。出于安全边界校验，转发器要求 Kettu 插件必须以**本地文件夹**方式从本仓库目录加载（`<仓库目录>/kitty-island`），并与本机生成的 `Kettu 通知转发.app` 和 `launchd` 启动项配合使用。
@@ -37,8 +37,8 @@ flowchart LR
 | 项目 | 要求 |
 | --- | --- |
 | 操作系统 | macOS（支持 Apple Silicon 与 Intel） |
-| Kettu | 安装至 `/Applications/Kettu.app`，v1.2 的活动事件按 Kettu 0.1.101 接口适配 |
-| Kitty Tools | 已安装正式版（Bundle ID：`com.yy.kitty-tools.native`，已在 `0.11.0+` 验证；[下载 Kitty Tools](https://github.com/YyAdnBug/kitty-tools)） |
+| Kettu | 安装至 `/Applications/Kettu.app`，v2.0 按 Kettu 0.1.112 接口适配 |
+| Kitty Tools | 已安装正式版（Bundle ID：`com.yy.kitty-tools.native`，实时活动与按钮按 0.12.1 Beta 适配；[下载 Kitty Tools](https://github.com/YyAdnBug/kitty-tools)） |
 | 系统工具 | macOS 自带 `/usr/bin/python3` + Xcode Command Line Tools（`xcrun swiftc` 与 `codesign`，用于本机编译发送程序） |
 
 ---
@@ -163,17 +163,21 @@ cd ~/kettu-kitty-island
 
 ## 日常使用与插件设置
 
-从 1.1 升级时，先更新同目录的转发器和插件文件，在 Kettu 插件页点「重新加载」并确认新增的会话概览权限。现有 v2 启动项可直接使用。勾选「本轮对话已完成」并开启「显示详情预览」后，以下五项可分别开关。
+升级到 2.0 时按下方「更新版本」操作，在 Kettu 重新加载并确认运行程序、代传审批答复两项权限。保留现有 v2 启动项和原有通知选择。
+
+勾选「本轮对话已完成」并开启「显示详情预览」。实时活动最多显示三个主会话，优先等待确认的会话。开启计划进度后，有有效计划才显示进度条。开启模型和文件统计后，唯一匹配的完成通知可显示模型与改动文件数。开启会话回跳后点击活动或唯一匹配的完成通知可打开该会话，其他通知返回 Kettu。旧发送器或旧 Kitty 继续使用普通通知。活动记录含本机会话 ID 和短预览，超过 75 秒未续期即失效。
+
+审批还需勾选「需要授权」，开启审批按钮和详情预览。首次使用可能需允许 Kitty 助手显示按钮。**Kettu 0.1.112 不提供请求所属会话编号，当前所有审批都回 Kettu 处理。** 只有宿主将会话编号直接附在请求上，插件才会考虑为 Claude Code、Pi 的部分简单命令提供按钮。要求列表未达 200 项、仅一条等待、会话名唯一且与工具和命令一致。Codex 的附加授权、项目脚本及其他请求请在 Kettu 确认。没有明确选择、内容不完整、超时或助手不可用时，请回 Kettu 处理。双通道保留，按钮不会自动批准。
 
 | 功能 | 刘海岛提示 |
 |---|---|
-| 计划进度 | 静音显示完成步数和脱敏后的当前步骤名，每个会话每轮最多每 10 秒提醒一次 |
+| 计划进度 | 实时活动不可用时静音显示完成步数和脱敏后的当前步骤名，每个会话每轮最多每 10 秒提醒一次 |
 | 后台子智能体 | 进入等待时显示数量，观察到数量归零时提示结束，结果以会话为准 |
 | 等待模型 | 连续等待 60 秒后再次核对当前轮次和状态，仍在等待才静音提醒 |
 | 完成耗时 | 15 秒内的完成记录与标题唯一匹配时附加耗时。重名、列表达到 200 项、查询超过 350 毫秒或数据缺失时省略 |
 | 多会话概览 | 完成通知内显示近期快照中的运行、待处理和未读数。快照超过 15 秒或三项均为零时省略 |
 
-验证时可在一个有多步计划的普通会话中启动子智能体，让另一个会话继续运行。观察静音进度和子智能体提示，完成时核对摘要、耗时、会话数和提示音。关闭详情预览后复测，应只收到通用完成提示。模型长时间等待可用 Node 模拟时钟验证。
+验证时可在一个有多步计划的普通会话中启动子智能体，让另一个会话继续运行。检查进度原地更新、关闭预览后活动收起、点击回到对应会话。用无副作用的测试请求检查拒绝和超时。观察静音进度和子智能体提示，完成时核对摘要、耗时、会话数和提示音。关闭详情预览后复测，应只收到通用完成提示。模型长时间等待可用 Node 模拟时钟验证。
 
 在 **Kettu → 市场 → 已安装 → Kitty 刘海岛通知** 中随时可调：
 
@@ -204,11 +208,11 @@ cd ~/kettu-kitty-island
 
 ```bash
 cd ~/kettu-kitty-island
-git pull
-/usr/bin/python3 -IB island_setup.py reload
+git pull --ff-only
+/usr/bin/python3 -IB build_sender.py --upgrade
 ```
 
-然后到 **Kettu → 市场 → 已安装 → Kitty 刘海岛通知** 点击 **重新载入** 即可。
+保留命令输出中的备份目录名。需要回退发送器时运行 `/usr/bin/python3 -IB build_sender.py --rollback 备份目录名`。然后到 **Kettu → 市场 → 已安装 → Kitty 刘海岛通知** 点击 **重新载入** 即可。
 
 ### 彻底卸载 / 移动目录前
 
@@ -226,13 +230,13 @@ git pull
 
 ## 隐私与安全设计
 
-- **本地权限**：`sessions.content` 用于标题、摘要和步骤名，`sessions.summary` 用于会话进度、后台状态与耗时。插件无网络、执行命令或审批权限。
+- **本地权限**：`sessions.content` 用于标题、摘要和步骤名，`sessions.summary` 用于会话进度、后台状态与耗时。插件不请求网络权限。`process.run` 调用固定的 Kitty 助手显示审批，`requests.answer` 仅回传明确选择。关闭按钮不等于撤销这两项授权。
 - **敏感信息过滤**：
-  - 授权确认与报错不转发正文；
+  - 普通授权提醒与报错不转发正文，交互按钮会显示符合条件的操作；
   - 额度明细采用严格整段白名单正则提取，自动剥离邮箱与账号标签；
   - 预览文本过滤常见 Token / API Key / 密码 / 私钥标识、裸 URL 与邮箱，但无法保证屏蔽全部私人内容，**投屏或录屏前建议关闭「显示详情预览」**。
 - **进程与落盘安全**：
-  - 通知内容通过 `--stdin` 传给发送程序，避免暴露在 `ps` 进程参数列表中；
+  - 通知内容通过 `--stdin` 或 `--stream` 的标准输入 传给发送程序，避免暴露在 `ps` 进程参数列表中；
   - 本机插件队列最多保留 32 条待发记录，运行中约 90 秒后自动清理；
   - 回执文件（`~/Library/Application Support/KettuKittyIsland/receipts.json`）仅保存单向哈希、时间戳与重试计数，不写入明文会话名、主机名或活动内容；
   - 转发器严格只读 Kettu 状态文件，不修改任何 Kettu 数据。
@@ -255,6 +259,7 @@ git pull
 ## 目录说明
 
 - `kitty-island/`：Kettu 插件本体（`plugin.json`、`sh.kettu/notify.js`、`assets/icon.png`）
+- `island_live.py` 负责活动流、续期与收起。
 - `island_relay.py`：macOS `launchd` 按需唤醒转发核心
 - `island_setup.py`：按需启动项的安装、测试、启用、热升级、状态查询与卸载脚本
 - `sender.swift` & `build_sender.py`：本机编译生成带狐狸图标的 `Kettu 通知转发.app`
@@ -265,7 +270,9 @@ git pull
 
 ## English Quick Start
 
-For v1.2 on Kettu 0.1.101, update the files in place and reload the plugin. Approve `sessions.summary` for session activity and elapsed time. The existing `sessions.content` permission supplies previews. Keep the v2 LaunchAgent and enable turn completion and detail previews. Five switches control silent plan updates, subagent waits and exits, a model wait rechecked after 60 seconds, elapsed time for a unique recent title match, and running, waiting and unread counts from a fresh local snapshot. Missing details are omitted. Run `node test_island.js` and `/usr/bin/python3 -B -m unittest -b -v` for offline checks.
+Version 2.0 targets Kettu 0.1.112 and Kitty Tools 0.12.1 Beta. Upgrade the existing sender with `/usr/bin/python3 -IB build_sender.py --upgrade`, keep the backup for `--rollback DIR`, then reload the plugin. Keep the v2 LaunchAgent. Allow session previews and summaries, plus `process.run` for the fixed local Kitty helper and `requests.answer` for explicit choices only. No network access is requested.
+
+Enable completion alerts and previews to see up to three live sessions. Enable plan progress for the progress bar. Session links, model and changed-file counts are optional. Only unique recent matches get completion details. Old senders fall back to notifications. The stream exits after activities end. Local activity previews and session IDs expire after 75 seconds without renewal. For buttons enable permission alerts, previews and approval buttons. Kettu 0.1.112 omits the session ID from permission requests, so all decisions stay in Kettu. A host-provided session ID is required. Buttons are limited to selected simple Claude Code and Pi commands with one pending request and a unique session match across fewer than 200 sessions. Codex, project scripts, incomplete requests and timeouts stay in Kettu. Check updates, dismissal, session links and a harmless denial manually. Run `node --test test_island.js test_approval.js` and `/usr/bin/python3 -B -m unittest -b -v` offline.
 
 > **AI-assisted install**: Give your AI agent the repo URL `https://github.com/Yezh1i/kettu-kitty-island` and ask it to follow the **Agent Installation Runbook** above.
 

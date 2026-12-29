@@ -67,6 +67,7 @@ class Notice(NamedTuple):
     event: str
     name: str = ""
     summary: str = ""
+    session_id: str = ""
 
 
 def _clip(text, length):
@@ -154,7 +155,7 @@ def make_notice(event, session, private):
 
 def notice_url(notice, sound=True):
     label, body, level, duration = NOTICES[notice.event]
-    # 由 Kitty 播放用户选定的提示音，点击只切回 Kettu。
+    # 由 Kitty 播放用户选定的提示音，点击默认切回 Kettu。
     if notice.event == "quota" and notice.name and _QUOTA_TITLE_RE.search(notice.name):
         title = notice.name
     else:
@@ -162,6 +163,8 @@ def notice_url(notice, sound=True):
     params = dict(title=_clip(title, 72),
                   body=_clip(notice.summary or body, 200), level=level,
                   duration=duration, bundleId=KETTU)
+    if notice.session_id:
+        params["openUrl"] = "kettukittyisland://session/" + notice.session_id
     if sound:
         params["sound"] = 1
     return "kittytools://notify?" + urlencode(params, quote_via=quote)

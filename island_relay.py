@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))  # python3 -IB excludes the project directory
 import bridge
+import island_live
 
 HOME = Path.home() / "Library/Application Support/KettuKittyIsland"
 KETTU = bridge.STATE.parent
@@ -236,6 +237,13 @@ def _completion_body(row, plugin, body, now):
             and 0 < duration <= 7 * 86_400_000):
         minutes, seconds = divmod(max(1, duration // 1000), 60)
         details.append(f"耗时 {minutes}分{seconds}秒" if minutes else f"耗时 {seconds}秒")
+    files = row.get("changedFiles")
+    if _enabled(plugin, "fileStats") and type(files) is int and 0 <= files <= 99999:
+        details.append(f"改动 {files} 个文件")
+    model = row.get("model")
+    if (_enabled(plugin, "showModel") and isinstance(model, str) and len(model) <= 80
+            and not re.search(r"[\ud800-\udfff]", model)):
+        details.append(bridge.preview(model, 32))
     if _enabled(plugin, "sessionOverview") and "title" in row:
         details.append(_overview(now))
     return " · ".join(filter(None, [*details, body]))
@@ -280,7 +288,11 @@ def decode(row, now, since, plugin):
                 body = bridge.preview(row.get("body"), 56)
             if kind == "turnEnded":
                 body = _completion_body(row, plugin, body, now)
-    return key, bridge.Notice(KINDS[kind], name, body), row["sound"] and prefs.get("sound") is not False
+    sid = row.get("sessionId")
+    if not (kind == "turnEnded" and prefs.get("preview", True) is True
+            and _enabled(plugin, "sessionLinks") and island_live.valid_id(sid) and island_live.supported()):
+        sid = ""
+    return key, bridge.Notice(KINDS[kind], name, body, sid), row["sound"] and prefs.get("sound") is not False
 
 
 def queue(path):
@@ -1083,6 +1095,12 @@ def _drain_plugin_queue(folder, state, deliver, deadline, failures, failed_now, 
             if not item or item[0] in seen or failures.get(item[0], {}).get("count", 0) >= 3:
                 continue
             key, notice, sound = item
+            if (notice.event == "progress" and island_live.valid_id(row.get("sessionId"))
+                    and any(k[0] == row["sessionId"] for k in getattr(deliver, "active", ()))):
+                seen[key] = millis()
+                state["seen"] = seen
+                save(receipts, state)
+                continue
             attempted = True
             saw_activity = True
             # Persist in-flight marker before handoff so post-send receipt write failures never duplicate alerts.
@@ -1136,7 +1154,7 @@ def dispatch(folder, state, deliver, *, is_alive=None):
     """Drain changing snapshots. A successful sender handoff is our acknowledgement."""
     normalize_state(state)
     receipts = HOME / "receipts.json"
-    deadline = time.monotonic() + 48
+    deadline = time.monotonic() + (1 if getattr(deliver, "active", None) else 48)
     now = millis()
     # Promote any leftover in-flight plugin queue items from a crashed post-send save to seen (never duplicate).
     if state["queueDispatching"]:
@@ -1177,21 +1195,81 @@ def dispatch(folder, state, deliver, *, is_alive=None):
     return 1 if (failed_now or snap_failed) else 0
 
 
+def live_rows(folder, record, since):
+    if (not _enabled(record, "liveActivities") or not since
+            or "turnEnded" not in record.get("channelKinds", {}).get("island", [])
+            or (record.get("values") or {}).get("preview", True) is not True
+            or not island_live.supported()):
+        return {}
+    try:
+        rows = read_json(folder / "storage.json").get("islandLiveV2")
+    except FileNotFoundError:
+        return {}
+    return island_live.activities(rows, millis(), since, _enabled(record, "planProgress"),
+                                  _enabled(record, "sessionLinks"))
+
+
+def wake_stamp(folder):
+    stamp = []
+    for path in (folder / "storage.json", KETTU / "state/kettu-plugins.json",
+                 HOME / "check/test.json", HOME / "receipts.json", snapshot_path(), running_path()):
+        try:
+            st = path.lstat()
+            stamp.append((st.st_ino, st.st_mtime_ns, st.st_size))
+        except OSError:
+            stamp.append(None)
+    return stamp
+
+
 def drain(plugin_id):
     if HOME.is_symlink() or HOME.resolve() != HOME:
         raise ValueError("unsafe directory")
-    fd = os.open(HOME / "dispatch.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "r+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        folder, record = plugin_record()
-        if folder.name != plugin_id:
-            raise ValueError("wrong source")
-        state = normalize_state(read_json(HOME / "receipts.json"))
-        if record.get("enabled", True) is not True:
-            if clear_snapshot_state(state):
-                save(HOME / "receipts.json", state)
-            return 0
-        return dispatch(folder, state, bridge.deliver)
+    stream = island_live.Stream()
+
+    def deliver(notice, **kwargs):
+        stream.deliver(notice, **kwargs)
+
+    deliver.active = stream.sent
+    try:
+        while True:
+            fd = os.open(HOME / "dispatch.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "r+") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                folder, record = plugin_record()
+                if folder.name != plugin_id:
+                    raise ValueError("wrong source")
+                state = normalize_state(read_json(HOME / "receipts.json"))
+                if record.get("enabled", True) is not True:
+                    if clear_snapshot_state(state):
+                        save(HOME / "receipts.json", state)
+                    return 0
+                stamp = wake_stamp(folder)
+                wanted = live_rows(folder, record, state.get("since"))
+                proc = kettu_process() if wanted else None
+                if wanted and not proc:
+                    wanted = {}
+                elif wanted:
+                    wanted = live_rows(folder, record, max(state["since"], proc["start"] - 1000))
+                try:
+                    stream.sync(wanted, _digest)
+                except (OSError, subprocess.SubprocessError):
+                    stream.close()  # Fall back to the original silent progress queue.
+                result = dispatch(folder, state, deliver)
+                if not stream.sent:
+                    return result
+            # launchd coalesces wakeups while running. Check metadata without
+            # holding the management lock, and re-evaluate leases after 5 s.
+            for _ in range(5):
+                time.sleep(1)
+                if (result or wake_stamp(folder) != stamp or not stream.proc
+                        or stream.proc.poll() is not None):
+                    break
+                try:
+                    os.kill(proc["pid"], 0)
+                except ProcessLookupError:
+                    return result
+    finally:
+        stream.close()
 
 
 if __name__ == "__main__":
