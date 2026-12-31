@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "kitty-island",
   "displayName": "Kitty 刘海岛通知",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "通过本机转发器把选中的 Kettu 通知和实时任务进度送到 Kitty Tools。可调用本机 Kitty 助手展示普通权限请求并回传你的选择。",
   "extensions": {
     "sh.kettu": {

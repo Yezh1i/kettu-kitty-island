@@ -16,11 +16,11 @@ NAME = "Kettu 通知转发"
 IDENTIFIER = "local.kettu-kitty-bridge.sender"
 KETTU = Path("/Applications/Kettu.app")
 EXECUTABLE = "KettuNotifier"
-VERSION = "2.0.0"
+VERSION = "2.0.1"
 METADATA = {
     "CFBundleName": NAME, "CFBundleDisplayName": NAME,
     "CFBundleExecutable": EXECUTABLE, "CFBundleIdentifier": IDENTIFIER,
-    "CFBundleVersion": "2", "CFBundleShortVersionString": VERSION,
+    "CFBundleVersion": "3", "CFBundleShortVersionString": VERSION,
     "CFBundlePackageType": "APPL", "CFBundleIconFile": "icon.icns",
     "LSUIElement": True, "LSBackgroundOnly": True,
     "CFBundleURLTypes": [{
@@ -65,7 +65,7 @@ def _verify(bundle, *, new):
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     if (any(info.get(key) != METADATA[key] for key in (
             "CFBundleIdentifier", "CFBundleExecutable", "CFBundlePackageType", "CFBundleName"))
-            or info.get("CFBundleShortVersionString") not in ("1.0", VERSION)
+            or info.get("CFBundleShortVersionString") not in ("1.0", "2.0.0", VERSION)
             or (new and info != METADATA)):
         raise SystemExit("转发器身份或版本不匹配，拒绝替换。")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(bundle)], check=True)

@@ -204,6 +204,14 @@ class BuildTests(unittest.TestCase):
         previous.pop("CFBundleURLTypes")
         previous.pop("LSBackgroundOnly")
         previous.update(CFBundleShortVersionString="1.0", CFBundleVersion="1")
+        self.check_upgrade_and_rollback(previous)
+
+    def test_upgrade_from_2_0_0_and_rollback(self):
+        previous = plistlib.loads(self.info.read_bytes())
+        previous.update(CFBundleShortVersionString="2.0.0", CFBundleVersion="2")
+        self.check_upgrade_and_rollback(previous)
+
+    def check_upgrade_and_rollback(self, previous):
         self.info.write_bytes(plistlib.dumps(previous))
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(self.target)], check=True)
         with self.assertRaises(SystemExit):
@@ -211,7 +219,8 @@ class BuildTests(unittest.TestCase):
         builder.build(upgrade=True)
         self.assertNotEqual(self.original, self.target.stat().st_ino)
         metadata = plistlib.loads(self.info.read_bytes())
-        self.assertEqual(metadata["CFBundleShortVersionString"], "2.0.0")
+        self.assertEqual(metadata["CFBundleShortVersionString"], "2.0.1")
+        self.assertEqual(metadata["CFBundleVersion"], "3")
         self.assertEqual(metadata["CFBundleURLTypes"][0]["CFBundleURLSchemes"], ["kettukittyisland"])
         self.assertEqual((self.target / "Contents/Resources/icon.icns").read_bytes(),
                          (builder.KETTU / "Contents/Resources/icon.icns").read_bytes())

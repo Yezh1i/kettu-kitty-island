@@ -5,7 +5,7 @@ const vm = require("node:vm")
 const root = __dirname + "/kitty-island/"
 const manifest = JSON.parse(readFileSync(root + "plugin.json"))
 const config = manifest.extensions["sh.kettu"]
-assert.equal(manifest.version, "2.0.0")
+assert.equal(manifest.version, "2.0.1")
 assert.deepEqual(config.permissions, ["sessions.content", "sessions.summary", "process.run", "requests.answer"])
 assert.deepEqual(config.events, ["session.activityChanged", "session.turnEnded"])
 assert.equal(config.channels[0].id, "island")
