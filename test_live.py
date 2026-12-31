@@ -51,15 +51,26 @@ class LiveTests(unittest.TestCase):
         self.assertTrue(stream.send.call_args.args[0].endswith("&state=end"))
         self.assertEqual(stream.sent, {})
 
-    def test_capacity_and_eviction(self):
+    def test_single_activity_and_handoff(self):
         stream = live.Stream()
         stream.send = Mock()
         rows = [dict(self.row, sessionId=str(i)+self.sid[1:]) for i in range(4)]
         for group in (rows, rows[1:]):
             stream.sync(live.activities(group, 100000, 1, False, False), relay._digest)
-            self.assertEqual(len(stream.sent), 3)
-        self.assertIn("state=end", stream.send.call_args_list[3].args[0])
+            self.assertEqual(list(stream.sent), [(group[0]["sessionId"], None)])
+        self.assertEqual(stream.send.call_count, 3)
+        self.assertIn("state=end", stream.send.call_args_list[1].args[0])
         self.assertNotIn("progress", stream.send.call_args.args[0])
+
+    def test_pick_first_valid_and_follow_priority(self):
+        other = dict(self.row, sessionId="1"+self.sid[1:])
+        stale = dict(self.row, at=1)
+        for rows in ([stale, other, self.row], [self.row, other], [other, self.row]):
+            chosen = live.activities(rows, 100000, 1, True, True)
+            self.assertEqual(len(chosen), 1)
+            expected = rows[1] if rows[0] is stale else rows[0]
+            self.assertEqual(next(iter(chosen.values()))["openUrl"],
+                             "kettukittyisland://session/" + expected["sessionId"])
 
     @patch("island_live.supported", return_value=True)
     @patch("island_relay.millis", return_value=100000)

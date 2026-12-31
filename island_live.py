@@ -53,7 +53,9 @@ def activities(rows, now, since, progress, links):
         if start is not None and (type(start) is not int or not 0 < start <= at):
             continue
         params.update(bridge.jump_target(sid if links else ""))
+        # The plugin puts waiting sessions first. Only one valid activity may occupy the island.
         result[(sid, start)] = params
+        break
     return result
 
 

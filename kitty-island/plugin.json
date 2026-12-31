@@ -33,7 +33,7 @@
           "key": "liveActivities",
           "type": "boolean",
           "title": {"zh-CN": "实时活动", "en": "Live activities"},
-          "description": {"zh-CN": "最多显示三个主会话，等待确认的会话优先。旧版 Kitty 仍使用静音进度提醒。", "en": "Show up to three main sessions, prioritizing those awaiting confirmation. Older Kitty versions use silent progress alerts."},
+          "description": {"zh-CN": "所有会话共用一个图标，优先显示等待确认的会话。旧版 Kitty 仍使用静音进度提醒。", "en": "Show one activity across sessions, prioritizing those awaiting confirmation. Older Kitty versions use silent progress alerts."},
           "default": true
         },
         {
